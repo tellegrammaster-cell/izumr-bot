@@ -15,6 +15,9 @@ load_dotenv()
 BOT_TOKEN = os.getenv("BOT_TOKEN")
 WEBAPP_URL = "https://izumr-bot.onrender.com"
 
+DRWEB_URL = "https://free.drweb.ru/download+cureit+free/"
+KVRT_URL = "https://www.kaspersky.ru/downloads/free-virus-removal-tool"
+
 bot = Bot(token=BOT_TOKEN)
 dp = Dispatcher()
 
@@ -28,41 +31,41 @@ INDEX_HTML = """<!DOCTYPE html>
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; }
   body {
-    background: radial-gradient(circle at 50% 20%, #0c3b2e 0%, #051c15 55%, #020a07 100%);
-    color: #eafff7; min-height: 100vh; padding: 20px 16px 32px;
+    background: radial-gradient(circle at 50% 12%, #0b2a24 0%, #041310 55%, #010605 100%);
+    color: #dff7ef; min-height: 100vh; padding: 20px 16px 32px;
   }
   .header { text-align: center; margin-bottom: 16px; }
-  .title { font-size: 26px; font-weight: 800; letter-spacing: 2px; color: #5cffc4; text-shadow: 0 0 18px rgba(46,229,157,0.5); }
-  .gem { width: 120px; height: 120px; margin: 8px auto 12px; display: block; filter: drop-shadow(0 0 18px rgba(46,229,157,0.6)); }
+  .title { font-size: 26px; font-weight: 800; letter-spacing: 3px; color: #56d6a5; text-shadow: 0 0 14px rgba(46, 190, 140, 0.35); }
+  .gem { width: 110px; height: 110px; margin: 8px auto 10px; display: block; filter: drop-shadow(0 0 14px rgba(46, 190, 140, 0.45)); }
   .card {
-    background: rgba(14, 45, 36, 0.85); border: 1px solid rgba(92,255,196,0.25);
-    border-radius: 18px; padding: 16px; margin-bottom: 14px; box-shadow: 0 8px 24px rgba(0,0,0,0.35);
+    background: rgba(10, 30, 26, 0.88); border: 1px solid rgba(86, 214, 165, 0.2);
+    border-radius: 18px; padding: 16px; margin-bottom: 14px; box-shadow: 0 8px 24px rgba(0,0,0,0.4);
   }
-  .card h2 { font-size: 17px; color: #7dffd0; margin-bottom: 10px; }
+  .card h2 { font-size: 17px; color: #6ee0b4; margin-bottom: 10px; }
   .btn {
     display: block; width: 100%; text-align: center; padding: 14px; border-radius: 14px;
-    background: linear-gradient(135deg, #18c07a, #0e8f5a); color: #021a10; font-weight: 700;
-    text-decoration: none; border: none; font-size: 15px; margin-top: 8px; cursor: pointer;
+    background: linear-gradient(135deg, #1f9d71, #126b4d); color: #eafff7; font-weight: 700;
+    text-decoration: none; border: 1px solid rgba(110, 224, 180, 0.35); font-size: 15px; margin-top: 8px; cursor: pointer;
   }
-  .btn.secondary { background: rgba(92,255,196,0.12); color: #9dffdc; border: 1px solid rgba(92,255,196,0.35); }
+  .btn.secondary { background: rgba(86, 214, 165, 0.08); color: #9fe8cd; border: 1px solid rgba(86, 214, 165, 0.28); }
   input {
-    width: 100%; padding: 12px 14px; border-radius: 12px; border: 1px solid rgba(92,255,196,0.35);
+    width: 100%; padding: 12px 14px; border-radius: 12px; border: 1px solid rgba(86, 214, 165, 0.3);
     background: rgba(0,0,0,0.35); color: #fff; font-size: 14px; outline: none; margin-bottom: 8px;
   }
-  .result { font-size: 14px; line-height: 1.5; margin-top: 10px; color: #c9fff0; white-space: pre-line; }
-  .muted { font-size: 12px; color: #8ecbb5; margin-top: 8px; line-height: 1.4; }
+  .result { font-size: 14px; line-height: 1.5; margin-top: 10px; color: #c5f2e4; white-space: pre-line; }
+  .muted { font-size: 12px; color: #83b8a6; margin-top: 8px; line-height: 1.4; }
 </style>
 </head>
 <body>
   <div class="header">
     <svg class="gem" viewBox="0 0 200 160">
-      <polygon points="40,20 160,20 190,65 100,150 10,65" fill="#0f6b47" stroke="#5cffc4" stroke-width="2"/>
-      <polygon points="40,20 100,65 160,20" fill="#18c07a"/>
-      <polygon points="10,65 100,65 40,20" fill="#0c8a58"/>
-      <polygon points="190,65 100,65 160,20" fill="#22e394"/>
-      <polygon points="10,65 100,150 100,65" fill="#0a7048"/>
-      <polygon points="190,65 100,150 100,65" fill="#149966"/>
-      <polyline points="40,20 100,65 160,20 190,65 100,150 10,65 40,20" fill="none" stroke="#8affdb" stroke-width="1.5"/>
+      <polygon points="40,20 160,20 190,65 100,150 10,65" fill="#0d4f38" stroke="#56d6a5" stroke-width="2"/>
+      <polygon points="40,20 100,65 160,20" fill="#147a56"/>
+      <polygon points="10,65 100,65 40,20" fill="#0b5e42"/>
+      <polygon points="190,65 100,65 160,20" fill="#1b9469"/>
+      <polygon points="10,65 100,150 100,65" fill="#084a34"/>
+      <polygon points="190,65 100,150 100,65" fill="#0f6b4c"/>
+      <polyline points="40,20 100,65 160,20 190,65 100,150 10,65 40,20" fill="none" stroke="#7ae3bb" stroke-width="1.5"/>
     </svg>
     <div class="title">ИЗУМР</div>
     <div class="muted" id="greet">Центр безопасности</div>
@@ -78,7 +81,7 @@ INDEX_HTML = """<!DOCTYPE html>
   <div class="card">
     <h2>🛡 Официальные антивирусы</h2>
     <a class="btn" href="https://free.drweb.ru/download+cureit+free/" target="_blank">Скачать Dr.Web CureIt!</a>
-    <a class="btn secondary" href="https://devbuilds.kaspersky-labs.com/devbuilds/KVRT/latest/full/KVRT.exe" target="_blank">Скачать Kaspersky KVRT</a>
+    <a class="btn secondary" href="https://www.kaspersky.ru/downloads/free-virus-removal-tool" target="_blank">Скачать Kaspersky KVRT</a>
     <div class="muted">Скачивайте только с официальных сайтов. Если вирус блокирует загрузку — скачайте на другом устройстве и перенесите через USB.</div>
   </div>
 
@@ -92,7 +95,7 @@ INDEX_HTML = """<!DOCTYPE html>
   const tg = window.Telegram.WebApp;
   tg.ready();
   tg.expand();
-  try { tg.setHeaderColor('#051c15'); } catch(e) {}
+  try { tg.setHeaderColor('#041310'); } catch(e) {}
   const user = tg.initDataUnsafe && tg.initDataUnsafe.user;
   if (user && user.first_name) {
     document.getElementById('greet').textContent = 'Привет, ' + user.first_name + '! Твой центр безопасности';
@@ -144,7 +147,6 @@ async def cmd_start(message: Message):
 
 @dp.message(Command("app"))
 async def cmd_app(message: Message):
-    lang = get_user_lang(message.from_user.id)
     await message.answer("💎 Нажми, чтобы открыть меню ИЗУМР:", reply_markup=InlineKeyboardMarkup(
         inline_keyboard=[[InlineKeyboardButton(text="Открыть ИЗУМР", web_app=WebAppInfo(url=WEBAPP_URL))]]
     ))
@@ -160,13 +162,13 @@ async def set_lang(cb: CallbackQuery):
 @dp.callback_query(F.data == "menu_av")
 async def menu_av(cb: CallbackQuery):
     kb = InlineKeyboardMarkup(inline_keyboard=[
-        [InlineKeyboardButton(text="🛡 Dr.Web CureIt!", url="https://free.drweb.ru/download+cureit+free/")],
-        [InlineKeyboardButton(text="🛡 Kaspersky KVRT", url="https://devbuilds.kaspersky-labs.com/devbuilds/KVRT/latest/full/KVRT.exe")]
+        [InlineKeyboardButton(text="🛡 Dr.Web CureIt!", url=DRWEB_URL)],
+        [InlineKeyboardButton(text="🛡 Kaspersky KVRT", url=KVRT_URL)]
     ])
     await cb.message.answer(
         "🛡 Официальные антивирусы:\n"
-        "1) Dr.Web CureIt! — https://free.drweb.ru/download+cureit+free/\n"
-        "2) Kaspersky KVRT — https://devbuilds.kaspersky-labs.com/devbuilds/KVRT/latest/full/KVRT.exe\n\n"
+        f"1) Dr.Web CureIt! — {DRWEB_URL}\n"
+        f"2) Kaspersky KVRT — {KVRT_URL}\n\n"
         "Скачивайте только с официальных сайтов. Если вирус блокирует загрузку — используйте другое устройство и флешку.",
         reply_markup=kb
     )
