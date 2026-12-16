@@ -1,118 +1,55 @@
 import sqlite3
+import hashlib
 from pathlib import Path
 
 DB_PATH = Path("data/bot.db")
 DB_PATH.parent.mkdir(exist_ok=True)
 
-def _ensure_column(cur, table, column, definition):
-    cur.execute(f"PRAGMA table_info({table})")
-    cols = [row[1] for row in cur.fetchall()]
-    if column not in cols:
-        cur.execute(f"ALTER TABLE {table} ADD COLUMN {column} {definition}")
-
 def init_db():
     conn = sqlite3.connect(DB_PATH)
     cur = conn.cursor()
     cur.execute("""
-        CREATE TABLE IF NOT EXISTS users (
-            user_id INTEGER PRIMARY KEY,
-            lang TEXT DEFAULT 'ru',
+        CREATE TABLE IF NOT EXISTS accounts (
+            tg_id INTEGER PRIMARY KEY,
             username TEXT,
-            first_name TEXT,
-            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-            last_seen TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-        )
-    """)
-    _ensure_column(cur, "users", "username", "TEXT")
-    _ensure_column(cur, "users", "first_name", "TEXT")
-    _ensure_column(cur, "users", "last_seen", "TIMESTAMP DEFAULT CURRENT_TIMESTAMP")
-
-    cur.execute("""
-        CREATE TABLE IF NOT EXISTS history (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            user_id INTEGER,
-            type TEXT,
-            payload TEXT,
-            verdict TEXT,
-            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-        )
-    """)
-    cur.execute("""
-        CREATE TABLE IF NOT EXISTS scans (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            user_id INTEGER,
-            scan_type TEXT,
-            payload TEXT,
-            verdict TEXT,
-            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-        )
-    """)
-    cur.execute("""
-        CREATE TABLE IF NOT EXISTS quarantine (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            chat_id INTEGER,
-            message_id INTEGER,
-            user_id INTEGER,
-            content TEXT,
+            email TEXT UNIQUE,
+            password_hash TEXT,
             created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
         )
     """)
     conn.commit()
     conn.close()
 
-def register_user(user_id: int, username: str = None, first_name: str = None):
-    conn = sqlite3.connect(DB_PATH)
-    cur = conn.cursor()
-    cur.execute("""
-        INSERT INTO users (user_id, username, first_name, last_seen)
-        VALUES (?, ?, ?, CURRENT_TIMESTAMP)
-        ON CONFLICT(user_id) DO UPDATE SET
-            username = COALESCE(excluded.username, users.username),
-            first_name = COALESCE(excluded.first_name, users.first_name),
-            last_seen = CURRENT_TIMESTAMP
-    """, (user_id, username, first_name))
-    conn.commit()
-    conn.close()
+def hash_pw(pw: str) -> str:
+    return hashlib.sha256(pw.encode()).hexdigest()
 
-def set_user_lang(user_id: int, lang: str):
+def register_account(tg_id: int, username: str, email: str, password: str):
     conn = sqlite3.connect(DB_PATH)
     cur = conn.cursor()
-    cur.execute("""
-        INSERT INTO users (user_id, lang) VALUES (?, ?)
-        ON CONFLICT(user_id) DO UPDATE SET lang = excluded.lang
-    """, (user_id, lang))
-    conn.commit()
+    try:
+        cur.execute("""
+            INSERT INTO accounts (tg_id, username, email, password_hash)
+            VALUES (?, ?, ?, ?)
+            ON CONFLICT(tg_id) DO UPDATE SET
+                username = excluded.username,
+                email = excluded.email,
+                password_hash = excluded.password_hash
+        """, (tg_id, username, email.strip().lower(), hash_pw(password)))
+        conn.commit()
+        ok = True
+        err = None
+    except sqlite3.IntegrityError:
+        ok = False
+        err = "Этот email уже зарегистрирован"
     conn.close()
+    return ok, err
 
-def get_user_lang(user_id: int) -> str:
+def get_account(tg_id: int):
     conn = sqlite3.connect(DB_PATH)
     cur = conn.cursor()
-    cur.execute("SELECT lang FROM users WHERE user_id = ?", (user_id,))
+    cur.execute("SELECT username, email, created_at FROM accounts WHERE tg_id = ?", (tg_id,))
     row = cur.fetchone()
     conn.close()
-    return row[0] if row else "ru"
-
-def add_history(user_id: int, htype: str, payload: str, verdict: str):
-    conn = sqlite3.connect(DB_PATH)
-    cur = conn.cursor()
-    cur.execute(
-        "INSERT INTO history (user_id, type, payload, verdict) VALUES (?, ?, ?, ?)",
-        (user_id, htype, payload, verdict)
-    )
-    conn.commit()
-    conn.close()
-
-def get_history_today(user_id: int):
-    conn = sqlite3.connect(DB_PATH)
-    cur = conn.cursor()
-    cur.execute("""
-        SELECT type, payload, verdict, created_at FROM history
-        WHERE user_id = ? AND created_at >= datetime('now', '-1 day')
-        ORDER BY created_at DESC LIMIT 50
-    """, (user_id,))
-    rows = cur.fetchall()
-    conn.close()
-    return [
-        {"type": r[0], "payload": r[1], "verdict": r[2], "created_at": r[3]}
-        for r in rows
-    ]
+    if row:
+        return {"username": row[0], "email": row[1], "created_at": row[2]}
+    return None
