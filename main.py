@@ -9,6 +9,7 @@ from aiogram.types import Message, CallbackQuery, InlineKeyboardMarkup, InlineKe
 from keyboards import lang_kb
 from texts import t
 from vt_service import check_extension, scan_file, scan_url
+from db import init_db, register_account, get_account
 
 load_dotenv()
 BOT_TOKEN = os.getenv("BOT_TOKEN")
@@ -20,7 +21,6 @@ KVRT_URL = "https://www.kaspersky.ru/downloads/free-virus-removal-tool"
 bot = Bot(token=BOT_TOKEN)
 dp = Dispatcher()
 
-# Язык храним просто в памяти (без БД)
 USER_LANGS = {}
 
 def get_user_lang(user_id: int) -> str:
@@ -39,35 +39,95 @@ INDEX_HTML = """<!DOCTYPE html>
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; }
   body {
-    background: radial-gradient(circle at 50% 10%, #0a2620 0%, #04120e 55%, #010504 100%);
-    color: #e2fbf3; min-height: 100vh; padding: 18px 14px 34px;
+    background: radial-gradient(circle at 50% 8%, #0b2e25 0%, #041410 55%, #010504 100%);
+    color: #e2fbf3; min-height: 100vh; padding: 18px 14px 40px;
+    overflow-x: hidden;
   }
-  .top { text-align: center; margin-bottom: 14px; }
-  .gem { width: 86px; height: 86px; margin: 4px auto 6px; display: block; filter: drop-shadow(0 0 12px rgba(70, 200, 150, 0.45)); }
+  @keyframes fadeInUp {
+    from { opacity: 0; transform: translateY(16px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+  @keyframes floatGem {
+    0%, 100% { transform: translateY(0) scale(1); }
+    50% { transform: translateY(-5px) scale(1.03); }
+  }
+  @keyframes pulseGlow {
+    0%, 100% { box-shadow: 0 0 0 rgba(95, 219, 176, 0.0); }
+    50% { box-shadow: 0 0 18px rgba(95, 219, 176, 0.45); }
+  }
+  .top {
+    position: relative; text-align: center; margin-bottom: 16px;
+    animation: fadeInUp 0.5s ease both;
+  }
+  .music-btn {
+    position: fixed; top: 12px; right: 12px; z-index: 50;
+    background: rgba(10, 35, 28, 0.9); color: #9ef2d2;
+    border: 1px solid rgba(95, 219, 176, 0.35); border-radius: 12px;
+    padding: 8px 11px; font-size: 13px; cursor: pointer;
+    transition: transform 0.15s, background 0.2s;
+  }
+  .music-btn:active { transform: scale(0.94); }
+  .gem {
+    width: 86px; height: 86px; margin: 4px auto 6px; display: block;
+    filter: drop-shadow(0 0 12px rgba(70, 200, 150, 0.45));
+    animation: floatGem 4s ease-in-out infinite;
+  }
   .brand { font-size: 24px; font-weight: 800; letter-spacing: 3px; color: #5fdbb0; }
   .who { font-size: 12px; color: #8fc6b4; margin-top: 4px; }
+  .tabs {
+    display: flex; gap: 8px; margin-bottom: 14px;
+    animation: fadeInUp 0.55s ease both;
+  }
+  .tab {
+    flex: 1; text-align: center; padding: 10px; border-radius: 12px;
+    background: rgba(11, 32, 26, 0.85); border: 1px solid rgba(95, 219, 176, 0.22);
+    color: #9fd8c6; font-size: 13px; font-weight: 600; cursor: pointer;
+    transition: all 0.2s;
+  }
+  .tab.active {
+    background: linear-gradient(135deg, #1e956d, #12684c);
+    color: #f0fff9; border-color: rgba(115, 226, 184, 0.5);
+  }
   .card {
     background: rgba(11, 32, 26, 0.92); border: 1px solid rgba(95, 219, 176, 0.22);
-    border-radius: 16px; padding: 14px; margin-bottom: 12px; box-shadow: 0 6px 20px rgba(0,0,0,0.35);
+    border-radius: 16px; padding: 14px; margin-bottom: 12px;
+    box-shadow: 0 6px 20px rgba(0,0,0,0.35);
+    animation: fadeInUp 0.5s ease both;
   }
+  .card:nth-child(2) { animation-delay: 0.05s; }
+  .card:nth-child(3) { animation-delay: 0.1s; }
   .card h2 { font-size: 16px; color: #74e3b9; margin-bottom: 10px; }
   .hint { font-size: 12px; color: #86b8a8; margin-bottom: 8px; line-height: 1.4; }
-  input[type=url] {
+  input[type=url], input[type=email], input[type=password], input[type=text] {
     width: 100%; padding: 12px 13px; border-radius: 12px; border: 1px solid rgba(95, 219, 176, 0.3);
     background: rgba(0,0,0,0.35); color: #fff; font-size: 14px; outline: none; margin-bottom: 8px;
+    transition: border-color 0.2s, box-shadow 0.2s;
   }
+  input:focus { border-color: #5fdbb0; box-shadow: 0 0 0 2px rgba(95, 219, 176, 0.15); }
   input[type=file] { width: 100%; margin-bottom: 8px; color: #cfece2; font-size: 13px; }
   .btn {
     display: block; width: 100%; text-align: center; padding: 13px; border-radius: 13px;
     background: linear-gradient(135deg, #1e956d, #12684c); color: #f0fff9; font-weight: 700;
     text-decoration: none; border: 1px solid rgba(115, 226, 184, 0.35); font-size: 14px; cursor: pointer;
+    transition: transform 0.15s ease, box-shadow 0.25s ease, filter 0.2s ease;
   }
+  .btn:hover { filter: brightness(1.08); box-shadow: 0 0 16px rgba(95, 219, 176, 0.35); }
+  .btn:active { transform: scale(0.97); }
   .btn.secondary { background: rgba(95, 219, 176, 0.08); color: #a5ebd3; border: 1px solid rgba(95, 219, 176, 0.28); }
   .result { font-size: 13px; line-height: 1.5; margin-top: 10px; color: #c9f5e8; white-space: pre-line; }
   .muted { font-size: 12px; color: #83b8a6; margin-top: 6px; line-height: 1.4; }
+  .hidden { display: none; }
+  .acc-info { font-size: 14px; line-height: 1.6; color: #d8fff2; }
+  .acc-badge {
+    display: inline-block; padding: 4px 10px; border-radius: 999px;
+    background: rgba(95, 219, 176, 0.15); color: #7ef0c7; font-size: 12px;
+    margin-bottom: 8px; border: 1px solid rgba(95, 219, 176, 0.3);
+  }
 </style>
 </head>
 <body>
+  <button class="music-btn" id="musicBtn" onclick="toggleMusic()">🔇 Музыка</button>
+
   <div class="top">
     <svg class="gem" viewBox="0 0 200 160">
       <polygon points="40,20 160,20 190,65 100,150 10,65" fill="#0d4f38" stroke="#5fdbb0" stroke-width="2"/>
@@ -82,35 +142,149 @@ INDEX_HTML = """<!DOCTYPE html>
     <div class="who" id="who">Центр безопасности</div>
   </div>
 
-  <div class="card">
-    <h2>🔗 Проверить ссылку</h2>
-    <input id="url" type="url" placeholder="https://example.com">
-    <button class="btn" onclick="checkUrl()">Проверить в VirusTotal</button>
-    <div class="result" id="resUrl"></div>
+  <div class="tabs">
+    <div class="tab active" id="tabMain" onclick="showTab('main')">🛡 Защита</div>
+    <div class="tab" id="tabAcc" onclick="showTab('account')">👤 Аккаунт</div>
   </div>
 
-  <div class="card">
-    <h2>📎 Проверить файл</h2>
-    <div class="hint">Опасные форматы: exe, apk, zip, js, bat и др. Медиа (jpg, mp4) не проверяются.</div>
-    <input id="file" type="file" accept=".exe,.apk,.msi,.bat,.cmd,.com,.scr,.dll,.js,.vbs,.ps1,.py,.sh,.docm,.xlsm,.pptm,.zip,.rar,.7z,.tar,.gz">
-    <button class="btn" onclick="checkFile()">Проверить файл</button>
-    <div class="result" id="resFile"></div>
+  <div id="sectionMain">
+    <div class="card">
+      <h2>🔗 Проверить ссылку</h2>
+      <input id="url" type="url" placeholder="https://example.com">
+      <button class="btn" onclick="checkUrl()">Проверить в VirusTotal</button>
+      <div class="result" id="resUrl"></div>
+    </div>
+
+    <div class="card">
+      <h2>📎 Проверить файл</h2>
+      <div class="hint">Опасные форматы: exe, apk, zip, js, bat и др. Медиа (jpg, mp4) не проверяются.</div>
+      <input id="file" type="file" accept=".exe,.apk,.msi,.bat,.cmd,.com,.scr,.dll,.js,.vbs,.ps1,.py,.sh,.docm,.xlsm,.pptm,.zip,.rar,.7z,.tar,.gz">
+      <button class="btn" onclick="checkFile()">Проверить файл</button>
+      <div class="result" id="resFile"></div>
+    </div>
+
+    <div class="card">
+      <h2>🛡 Официальные антивирусы</h2>
+      <a class="btn" href="https://free.drweb.ru/download+cureit+free/" target="_blank">Скачать Dr.Web CureIt!</a>
+      <a class="btn secondary" style="margin-top:8px" href="https://www.kaspersky.ru/downloads/free-virus-removal-tool" target="_blank">Скачать Kaspersky KVRT</a>
+      <div class="muted">Только официальные сайты. Если вирус блокирует загрузку — скачайте на другом устройстве и перенесите через USB.</div>
+    </div>
   </div>
 
-  <div class="card">
-    <h2>🛡 Официальные антивирусы</h2>
-    <a class="btn" href="https://free.drweb.ru/download+cureit+free/" target="_blank">Скачать Dr.Web CureIt!</a>
-    <a class="btn secondary" style="margin-top:8px" href="https://www.kaspersky.ru/downloads/free-virus-removal-tool" target="_blank">Скачать Kaspersky KVRT</a>
-    <div class="muted">Только официальные сайты. Если вирус блокирует загрузку — скачайте на другом устройстве и перенесите через USB.</div>
+  <div id="sectionAccount" class="hidden">
+    <div class="card">
+      <h2>👤 Аккаунт ИЗУМР</h2>
+      <div id="accView" class="hidden">
+        <div class="acc-badge">Аккаунт активен</div>
+        <div class="acc-info" id="accInfo"></div>
+        <button class="btn secondary" style="margin-top:10px" onclick="showRegForm()">Изменить данные</button>
+      </div>
+      <div id="accForm">
+        <div class="hint">Придумайте данные для входа в личный кабинет ИЗУМР.</div>
+        <input id="regUsername" type="text" placeholder="Имя пользователя">
+        <input id="regEmail" type="email" placeholder="Email">
+        <input id="regPassword" type="password" placeholder="Пароль (мин. 4 символа)">
+        <button class="btn" onclick="doRegister()">Зарегистрироваться</button>
+        <div class="result" id="regRes"></div>
+      </div>
+    </div>
   </div>
 
 <script>
   const tg = window.Telegram.WebApp;
-  tg.ready(); tg.expand();
-  try { tg.setHeaderColor('#04120e'); } catch(e) {}
-  const user = (tg.initDataUnsafe && tg.initDataUnsafe.user) ? tg.initDataUnsafe.user : null;
-  if (user && user.first_name) {
-    document.getElementById('who').textContent = 'Привет, ' + user.first_name + '! Твой центр безопасности';
+  tg.ready();
+  tg.expand();
+  try { tg.setHeaderColor('#041410'); } catch(e) {}
+
+  const tgUser = (tg.initDataUnsafe && tg.initDataUnsafe.user) ? tg.initDataUnsafe.user : null;
+  let tgId = tgUser ? tgUser.id : null;
+  if (!tgId) {
+    let localId = localStorage.getItem('izumr_tg_id');
+    if (!localId) {
+      localId = String(Math.floor(100000000 + Math.random() * 899999999));
+      localStorage.setItem('izumr_tg_id', localId);
+    }
+    tgId = parseInt(localId, 10);
+  }
+
+  if (tgUser && tgUser.first_name) {
+    document.getElementById('who').textContent = 'Привет, ' + tgUser.first_name + '! Твой центр безопасности';
+    document.getElementById('regUsername').value = tgUser.username || tgUser.first_name || '';
+  }
+
+  function showTab(tab) {
+    const main = document.getElementById('sectionMain');
+    const acc = document.getElementById('sectionAccount');
+    const tMain = document.getElementById('tabMain');
+    const tAcc = document.getElementById('tabAcc');
+    if (tab === 'account') {
+      main.classList.add('hidden');
+      acc.classList.remove('hidden');
+      tMain.classList.remove('active');
+      tAcc.classList.add('active');
+      loadAccount();
+    } else {
+      acc.classList.add('hidden');
+      main.classList.remove('hidden');
+      tAcc.classList.remove('active');
+      tMain.classList.add('active');
+    }
+  }
+
+  async function loadAccount() {
+    try {
+      const r = await fetch('/api/account?tg_id=' + encodeURIComponent(tgId));
+      const data = await r.json();
+      if (data && data.account) {
+        document.getElementById('accView').classList.remove('hidden');
+        document.getElementById('accForm').classList.add('hidden');
+        const a = data.account;
+        document.getElementById('accInfo').innerHTML =
+          '<b>ID:</b> ' + tgId + '<br>' +
+          '<b>Имя:</b> ' + escapeHtml(a.username || '—') + '<br>' +
+          '<b>Email:</b> ' + escapeHtml(a.email || '—') + '<br>' +
+          '<b>Создан:</b> ' + escapeHtml(a.created_at || '—');
+      } else {
+        document.getElementById('accView').classList.add('hidden');
+        document.getElementById('accForm').classList.remove('hidden');
+      }
+    } catch(e) {}
+  }
+
+  function showRegForm() {
+    document.getElementById('accView').classList.add('hidden');
+    document.getElementById('accForm').classList.remove('hidden');
+  }
+
+  async function doRegister() {
+    const username = document.getElementById('regUsername').value.trim();
+    const email = document.getElementById('regEmail').value.trim();
+    const password = document.getElementById('regPassword').value;
+    const out = document.getElementById('regRes');
+    if (!username || !email || password.length < 4) {
+      out.textContent = '⚠️ Заполните имя, email и пароль (от 4 символов)';
+      return;
+    }
+    out.textContent = '⏳ Сохраняю...';
+    try {
+      const r = await fetch('/api/register', {
+        method: 'POST', headers: {'Content-Type':'application/json'},
+        body: JSON.stringify({tg_id: tgId, username, email, password})
+      });
+      const data = await r.json();
+      if (!data.ok) {
+        out.textContent = '⚠️ ' + (data.error || 'Ошибка регистрации');
+        return;
+      }
+      out.textContent = '✅ Аккаунт сохранён!';
+      loadAccount();
+    } catch(e) {
+      out.textContent = '⚠️ Ошибка сети: ' + e.message;
+    }
+  }
+
+  function escapeHtml(s) {
+    return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   }
 
   function formatResult(data) {
@@ -149,6 +323,59 @@ INDEX_HTML = """<!DOCTYPE html>
       const data = await r.json();
       out.textContent = formatResult(data);
     } catch(e) { out.textContent = '⚠️ Ошибка сети: ' + e.message; }
+  }
+
+  // Фоновая эмбиент-музыка через Web Audio API
+  let audioCtx = null;
+  let musicTimer = null;
+  let musicPlaying = false;
+
+  function playNote(ctx, freq, startTime, duration, gainVal) {
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    const filter = ctx.createBiquadFilter();
+    osc.type = 'sine';
+    osc.frequency.value = freq;
+    filter.type = 'lowpass';
+    filter.frequency.value = 900;
+    gain.gain.setValueAtTime(0.0001, startTime);
+    gain.gain.exponentialRampToValueAtTime(gainVal, startTime + 1.2);
+    gain.gain.exponentialRampToValueAtTime(0.0001, startTime + duration);
+    osc.connect(filter);
+    filter.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(startTime);
+    osc.stop(startTime + duration + 0.2);
+  }
+
+  function scheduleAmbient() {
+    if (!audioCtx || !musicPlaying) return;
+    const now = audioCtx.currentTime;
+    const notes = [220.0, 261.63, 329.63, 392.0, 440.0, 523.25];
+    const base = notes[Math.floor(Math.random() * notes.length)];
+    playNote(audioCtx, base, now, 6, 0.035);
+    playNote(audioCtx, base * 1.5, now + 2.5, 6, 0.022);
+    playNote(audioCtx, base * 0.75, now + 4.5, 7, 0.025);
+  }
+
+  function toggleMusic() {
+    const btn = document.getElementById('musicBtn');
+    if (!musicPlaying) {
+      if (!audioCtx) {
+        audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      }
+      if (audioCtx.state === 'suspended') audioCtx.resume();
+      musicPlaying = true;
+      btn.textContent = '🔊 Музыка';
+      scheduleAmbient();
+      musicTimer = setInterval(scheduleAmbient, 7000);
+    } else {
+      musicPlaying = false;
+      if (musicTimer) clearInterval(musicTimer);
+      musicTimer = null;
+      btn.textContent = '🔇 Музыка';
+      if (audioCtx) audioCtx.suspend();
+    }
   }
 </script>
 </body>
@@ -332,12 +559,32 @@ async def api_check_file(request):
     res = await scan_file(file_bytes, filename)
     return web.json_response(res)
 
+async def api_register(request):
+    data = await request.json()
+    tg_id = data.get("tg_id")
+    username = (data.get("username") or "").strip()
+    email = (data.get("email") or "").strip()
+    password = data.get("password") or ""
+    if not tg_id or not username or not email or len(password) < 4:
+        return web.json_response({"ok": False, "error": "Заполните все поля"})
+    ok, err = register_account(int(tg_id), username, email, password)
+    return web.json_response({"ok": ok, "error": err})
+
+async def api_account(request):
+    tg_id = request.query.get("tg_id")
+    if not tg_id:
+        return web.json_response({"account": None})
+    acc = get_account(int(tg_id))
+    return web.json_response({"account": acc})
+
 async def start_web():
     app = web.Application(client_max_size=25 * 1024 * 1024)
     app.router.add_get("/", index)
     app.router.add_get("/health", health)
     app.router.add_post("/api/check_url", api_check_url)
     app.router.add_post("/api/check_file", api_check_file)
+    app.router.add_post("/api/register", api_register)
+    app.router.add_get("/api/account", api_account)
     runner = web.AppRunner(app)
     await runner.setup()
     port = int(os.getenv("PORT", 8080))
@@ -345,6 +592,7 @@ async def start_web():
     await site.start()
 
 async def main():
+    init_db()
     asyncio.create_task(start_web())
     await dp.start_polling(bot)
 
