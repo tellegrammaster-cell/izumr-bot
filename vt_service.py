@@ -8,7 +8,7 @@ from dotenv import load_dotenv
 
 load_dotenv()
 VT_KEY = (os.getenv("VT_API_KEY") or "").strip()
-PROXY = "socks5://127.0.0.1:12334"
+PROXY = (os.getenv("PROXY_URL") or "").strip()
 HEADERS = {"x-apikey": VT_KEY}
 
 DANGEROUS_EXT = {
@@ -35,8 +35,10 @@ def calc_sha256(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
 def _session():
-    connector = ProxyConnector.from_url(PROXY)
-    return aiohttp.ClientSession(connector=connector)
+    if PROXY:
+        connector = ProxyConnector.from_url(PROXY)
+        return aiohttp.ClientSession(connector=connector)
+    return aiohttp.ClientSession()
 
 def _format_stats(stats: dict):
     malicious = stats.get("malicious", 0)
@@ -59,7 +61,7 @@ def _format_stats(stats: dict):
 
 async def scan_file(file_bytes: bytes, filename: str):
     if not VT_KEY:
-        return {"error": "VT_API_KEY не найден в .env"}
+        return {"error": "VT_API_KEY не найден"}
     sha = calc_sha256(file_bytes)
     async with _session() as session:
         async with session.get(f"https://www.virustotal.com/api/v3/files/{sha}", headers=HEADERS) as r:
@@ -83,11 +85,11 @@ async def scan_file(file_bytes: bytes, filename: str):
                     attrs = j["data"]["attributes"]
                     if attrs.get("status") == "completed":
                         return _format_stats(attrs["stats"])
-        return {"status": "pending", "msg": "Анализ файла ещё идёт. Отправьте файл повторно через минуту — результат уже будет в базе VT."}
+        return {"status": "pending", "msg": "Анализ файла ещё идёт. Отправьте повторно через минуту."}
 
 async def scan_url(url: str):
     if not VT_KEY:
-        return {"error": "VT_API_KEY не найден в .env"}
+        return {"error": "VT_API_KEY не найден"}
     url_id = base64.urlsafe_b64encode(url.encode()).decode().strip("=")
     async with _session() as session:
         async with session.get(f"https://www.virustotal.com/api/v3/urls/{url_id}", headers=HEADERS) as r:
@@ -109,4 +111,4 @@ async def scan_url(url: str):
                     attrs = j["data"]["attributes"]
                     if attrs.get("status") == "completed":
                         return _format_stats(attrs["stats"])
-        return {"status": "pending", "msg": "Анализ ссылки ещё идёт. Отправьте ссылку повторно через минуту — результат уже будет в базе VT."}
+        return {"status": "pending", "msg": "Анализ ссылки ещё идёт. Отправьте повторно через минуту."}
