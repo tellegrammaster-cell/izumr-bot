@@ -37,7 +37,7 @@ INDEX_HTML = """<!DOCTYPE html>
 <title>ИЗУМР</title>
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 <style>
-  * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; }
+  * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; -webkit-tap-highlight-color: transparent; }
   body {
     background: radial-gradient(circle at 50% 8%, #0b2e25 0%, #041410 55%, #010504 100%);
     color: #e2fbf3; min-height: 100vh; padding: 18px 14px 40px;
@@ -49,11 +49,18 @@ INDEX_HTML = """<!DOCTYPE html>
   }
   @keyframes floatGem {
     0%, 100% { transform: translateY(0) scale(1); }
-    50% { transform: translateY(-5px) scale(1.03); }
+    50% { transform: translateY(-6px) scale(1.04); }
   }
-  @keyframes pulseGlow {
-    0%, 100% { box-shadow: 0 0 0 rgba(95, 219, 176, 0.0); }
-    50% { box-shadow: 0 0 18px rgba(95, 219, 176, 0.45); }
+  @keyframes glowPulse {
+    0%, 100% { box-shadow: 0 0 8px rgba(95, 219, 176, 0.18); }
+    50% { box-shadow: 0 0 20px rgba(95, 219, 176, 0.45); }
+  }
+  @keyframes rippleAnim {
+    to { transform: scale(4); opacity: 0; }
+  }
+  @keyframes popResult {
+    from { opacity: 0; transform: scale(0.96); }
+    to { opacity: 1; transform: scale(1); }
   }
   .top {
     position: relative; text-align: center; margin-bottom: 16px;
@@ -64,9 +71,10 @@ INDEX_HTML = """<!DOCTYPE html>
     background: rgba(10, 35, 28, 0.9); color: #9ef2d2;
     border: 1px solid rgba(95, 219, 176, 0.35); border-radius: 12px;
     padding: 8px 11px; font-size: 13px; cursor: pointer;
-    transition: transform 0.15s, background 0.2s;
+    transition: transform 0.15s ease, box-shadow 0.2s ease, background 0.2s;
   }
-  .music-btn:active { transform: scale(0.94); }
+  .music-btn:hover { box-shadow: 0 0 12px rgba(95, 219, 176, 0.4); }
+  .music-btn:active { transform: scale(0.93); }
   .gem {
     width: 86px; height: 86px; margin: 4px auto 6px; display: block;
     filter: drop-shadow(0 0 12px rgba(70, 200, 150, 0.45));
@@ -82,17 +90,26 @@ INDEX_HTML = """<!DOCTYPE html>
     flex: 1; text-align: center; padding: 10px; border-radius: 12px;
     background: rgba(11, 32, 26, 0.85); border: 1px solid rgba(95, 219, 176, 0.22);
     color: #9fd8c6; font-size: 13px; font-weight: 600; cursor: pointer;
-    transition: all 0.2s;
+    transition: transform 0.15s ease, background 0.2s, box-shadow 0.2s, color 0.2s;
+    position: relative; overflow: hidden;
   }
+  .tab:hover { transform: translateY(-1px); box-shadow: 0 0 12px rgba(95, 219, 176, 0.25); }
+  .tab:active { transform: scale(0.97); }
   .tab.active {
     background: linear-gradient(135deg, #1e956d, #12684c);
     color: #f0fff9; border-color: rgba(115, 226, 184, 0.5);
+    animation: glowPulse 2.6s ease-in-out infinite;
   }
   .card {
     background: rgba(11, 32, 26, 0.92); border: 1px solid rgba(95, 219, 176, 0.22);
     border-radius: 16px; padding: 14px; margin-bottom: 12px;
     box-shadow: 0 6px 20px rgba(0,0,0,0.35);
     animation: fadeInUp 0.5s ease both;
+    transition: border-color 0.25s ease, box-shadow 0.25s ease;
+  }
+  .card:hover {
+    border-color: rgba(95, 219, 176, 0.45);
+    box-shadow: 0 8px 26px rgba(0, 0, 0, 0.45), 0 0 14px rgba(95, 219, 176, 0.12);
   }
   .card:nth-child(2) { animation-delay: 0.05s; }
   .card:nth-child(3) { animation-delay: 0.1s; }
@@ -101,20 +118,33 @@ INDEX_HTML = """<!DOCTYPE html>
   input[type=url], input[type=email], input[type=password], input[type=text] {
     width: 100%; padding: 12px 13px; border-radius: 12px; border: 1px solid rgba(95, 219, 176, 0.3);
     background: rgba(0,0,0,0.35); color: #fff; font-size: 14px; outline: none; margin-bottom: 8px;
-    transition: border-color 0.2s, box-shadow 0.2s;
+    transition: border-color 0.2s, box-shadow 0.2s, transform 0.2s;
   }
-  input:focus { border-color: #5fdbb0; box-shadow: 0 0 0 2px rgba(95, 219, 176, 0.15); }
+  input:focus { border-color: #5fdbb0; box-shadow: 0 0 0 2px rgba(95, 219, 176, 0.18); transform: translateY(-1px); }
   input[type=file] { width: 100%; margin-bottom: 8px; color: #cfece2; font-size: 13px; }
   .btn {
+    position: relative; overflow: hidden;
     display: block; width: 100%; text-align: center; padding: 13px; border-radius: 13px;
     background: linear-gradient(135deg, #1e956d, #12684c); color: #f0fff9; font-weight: 700;
     text-decoration: none; border: 1px solid rgba(115, 226, 184, 0.35); font-size: 14px; cursor: pointer;
     transition: transform 0.15s ease, box-shadow 0.25s ease, filter 0.2s ease;
   }
-  .btn:hover { filter: brightness(1.08); box-shadow: 0 0 16px rgba(95, 219, 176, 0.35); }
-  .btn:active { transform: scale(0.97); }
+  .btn:hover {
+    filter: brightness(1.1);
+    transform: translateY(-2px) scale(1.01);
+    box-shadow: 0 0 18px rgba(95, 219, 176, 0.45), 0 4px 12px rgba(0,0,0,0.3);
+  }
+  .btn:active { transform: scale(0.95); filter: brightness(0.95); }
   .btn.secondary { background: rgba(95, 219, 176, 0.08); color: #a5ebd3; border: 1px solid rgba(95, 219, 176, 0.28); }
-  .result { font-size: 13px; line-height: 1.5; margin-top: 10px; color: #c9f5e8; white-space: pre-line; }
+  .ripple {
+    position: absolute; border-radius: 50%; transform: scale(0);
+    background: rgba(255, 255, 255, 0.35); pointer-events: none;
+    animation: rippleAnim 0.55s linear;
+  }
+  .result {
+    font-size: 13px; line-height: 1.5; margin-top: 10px; color: #c9f5e8; white-space: pre-line;
+  }
+  .result.show { animation: popResult 0.25s ease both; }
   .muted { font-size: 12px; color: #83b8a6; margin-top: 6px; line-height: 1.4; }
   .hidden { display: none; }
   .acc-info { font-size: 14px; line-height: 1.6; color: #d8fff2; }
@@ -212,6 +242,60 @@ INDEX_HTML = """<!DOCTYPE html>
     document.getElementById('regUsername').value = tgUser.username || tgUser.first_name || '';
   }
 
+  let audioCtx = null;
+  let musicTimer = null;
+  let musicPlaying = false;
+
+  function ensureAudio() {
+    if (!audioCtx) {
+      audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    }
+    if (audioCtx.state === 'suspended') audioCtx.resume();
+    return audioCtx;
+  }
+
+  function playClickSound() {
+    try {
+      const ctx = ensureAudio();
+      const now = ctx.currentTime;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(920, now);
+      osc.frequency.exponentialRampToValueAtTime(420, now + 0.07);
+      gain.gain.setValueAtTime(0.08, now);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.08);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now);
+      osc.stop(now + 0.09);
+    } catch(e) {}
+    try {
+      if (tg.HapticFeedback) tg.HapticFeedback.impactOccurred('light');
+    } catch(e) {}
+  }
+
+  function createRipple(ev, el) {
+    const rect = el.getBoundingClientRect();
+    const size = Math.max(rect.width, rect.height);
+    const ripple = document.createElement('span');
+    ripple.className = 'ripple';
+    const x = (ev.clientX || rect.left + rect.width / 2) - rect.left - size / 2;
+    const y = (ev.clientY || rect.top + rect.height / 2) - rect.top - size / 2;
+    ripple.style.width = ripple.style.height = size + 'px';
+    ripple.style.left = x + 'px';
+    ripple.style.top = y + 'px';
+    el.appendChild(ripple);
+    setTimeout(() => ripple.remove(), 600);
+  }
+
+  document.addEventListener('pointerdown', (ev) => {
+    const target = ev.target.closest('.btn, .tab, button');
+    if (!target) return;
+    playClickSound();
+    createRipple(ev, target);
+  });
+
   function showTab(tab) {
     const main = document.getElementById('sectionMain');
     const acc = document.getElementById('sectionAccount');
@@ -263,9 +347,11 @@ INDEX_HTML = """<!DOCTYPE html>
     const out = document.getElementById('regRes');
     if (!username || !email || password.length < 4) {
       out.textContent = '⚠️ Заполните имя, email и пароль (от 4 символов)';
+      out.classList.add('show');
       return;
     }
     out.textContent = '⏳ Сохраняю...';
+    out.classList.add('show');
     try {
       const r = await fetch('/api/register', {
         method: 'POST', headers: {'Content-Type':'application/json'},
@@ -287,6 +373,14 @@ INDEX_HTML = """<!DOCTYPE html>
     return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   }
 
+  function setResult(id, text) {
+    const el = document.getElementById(id);
+    el.textContent = text;
+    el.classList.remove('show');
+    void el.offsetWidth;
+    el.classList.add('show');
+  }
+
   function formatResult(data) {
     if (data.error) return '⚠️ ' + data.error;
     if (data.status === 'pending') return '⏳ ' + (data.msg || 'Анализ ещё идёт');
@@ -296,39 +390,32 @@ INDEX_HTML = """<!DOCTYPE html>
 
   async function checkUrl() {
     const url = document.getElementById('url').value.trim();
-    const out = document.getElementById('resUrl');
-    if (!url.startsWith('http://') && !url.startsWith('https://')) { out.textContent = 'Введите ссылку с http:// или https://'; return; }
-    out.textContent = '⏳ Проверяю в VirusTotal...';
+    if (!url.startsWith('http://') && !url.startsWith('https://')) { setResult('resUrl', 'Введите ссылку с http:// или https://'); return; }
+    setResult('resUrl', '⏳ Проверяю в VirusTotal...');
     try {
       const r = await fetch('/api/check_url', {
         method: 'POST', headers: {'Content-Type':'application/json'},
         body: JSON.stringify({url})
       });
       const data = await r.json();
-      out.textContent = formatResult(data);
-    } catch(e) { out.textContent = '⚠️ Ошибка сети: ' + e.message; }
+      setResult('resUrl', formatResult(data));
+    } catch(e) { setResult('resUrl', '⚠️ Ошибка сети: ' + e.message); }
   }
 
   async function checkFile() {
     const inp = document.getElementById('file');
-    const out = document.getElementById('resFile');
-    if (!inp.files || !inp.files.length) { out.textContent = 'Выберите файл'; return; }
+    if (!inp.files || !inp.files.length) { setResult('resFile', 'Выберите файл'); return; }
     const f = inp.files[0];
-    if (f.size > 20 * 1024 * 1024) { out.textContent = '⚠️ Файл больше 20 МБ'; return; }
+    if (f.size > 20 * 1024 * 1024) { setResult('resFile', '⚠️ Файл больше 20 МБ'); return; }
     const fd = new FormData();
     fd.append('file', f, f.name);
-    out.textContent = '⏳ Отправляю файл в VirusTotal...';
+    setResult('resFile', '⏳ Отправляю файл в VirusTotal...');
     try {
       const r = await fetch('/api/check_file', {method:'POST', body: fd});
       const data = await r.json();
-      out.textContent = formatResult(data);
-    } catch(e) { out.textContent = '⚠️ Ошибка сети: ' + e.message; }
+      setResult('resFile', formatResult(data));
+    } catch(e) { setResult('resFile', '⚠️ Ошибка сети: ' + e.message); }
   }
-
-  // Фоновая эмбиент-музыка через Web Audio API
-  let audioCtx = null;
-  let musicTimer = null;
-  let musicPlaying = false;
 
   function playNote(ctx, freq, startTime, duration, gainVal) {
     const osc = ctx.createOscillator();
@@ -361,10 +448,7 @@ INDEX_HTML = """<!DOCTYPE html>
   function toggleMusic() {
     const btn = document.getElementById('musicBtn');
     if (!musicPlaying) {
-      if (!audioCtx) {
-        audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-      }
-      if (audioCtx.state === 'suspended') audioCtx.resume();
+      ensureAudio();
       musicPlaying = true;
       btn.textContent = '🔊 Музыка';
       scheduleAmbient();
