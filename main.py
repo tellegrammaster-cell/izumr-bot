@@ -1,10 +1,10 @@
 import asyncio
 import os
+from aiohttp import web
 from dotenv import load_dotenv
 from aiogram import Bot, Dispatcher, F
 from aiogram.filters import CommandStart
 from aiogram.types import Message, CallbackQuery
-from aiogram.client.session.aiohttp import AiohttpSession
 
 from db import init_db, set_user_lang, get_user_lang
 from keyboards import lang_kb, main_menu_kb
@@ -14,8 +14,7 @@ from vt_service import check_extension, scan_file, scan_url
 load_dotenv()
 BOT_TOKEN = os.getenv("BOT_TOKEN")
 
-session = AiohttpSession(proxy="socks5://127.0.0.1:12334")
-bot = Bot(token=BOT_TOKEN, session=session)
+bot = Bot(token=BOT_TOKEN)
 dp = Dispatcher()
 
 @dp.message(CommandStart())
@@ -126,8 +125,21 @@ async def handle_url(message: Message):
     else:
         await message.answer(t(lang, "url_clean") + "\n\n" + stats_text)
 
+async def health(request):
+    return web.Response(text="IZUMR OK")
+
+async def start_web():
+    app = web.Application()
+    app.router.add_get("/", health)
+    runner = web.AppRunner(app)
+    await runner.setup()
+    port = int(os.getenv("PORT", 8080))
+    site = web.TCPSite(runner, "0.0.0.0", port)
+    await site.start()
+
 async def main():
     init_db()
+    asyncio.create_task(start_web())
     await dp.start_polling(bot)
 
 if __name__ == "__main__":
