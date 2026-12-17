@@ -1,10 +1,13 @@
 import asyncio
 import os
+from uuid import uuid4
 from aiohttp import web
 from dotenv import load_dotenv
 from aiogram import Bot, Dispatcher, F
 from aiogram.filters import Command, CommandStart
-from aiogram.types import Message, CallbackQuery, InlineKeyboardMarkup, InlineKeyboardButton, WebAppInfo
+from aiogram.types import (
+    Message, CallbackQuery, InlineKeyboardMarkup, InlineKeyboardButton, WebAppInfo
+)
 
 from keyboards import lang_kb
 from texts import t
@@ -13,15 +16,18 @@ from db import init_db, register_account, get_account
 
 load_dotenv()
 BOT_TOKEN = os.getenv("BOT_TOKEN")
+BOT_USERNAME = "izumr_security_bot"
 WEBAPP_URL = "https://izumr-bot.onrender.com"
 
 DRWEB_URL = "https://free.drweb.ru/download+cureit+free/"
 KVRT_URL = "https://www.kaspersky.ru/downloads/free-virus-removal-tool"
+INVITE_ADMIN_URL = f"https://t.me/{BOT_USERNAME}?startgroup=true&admin=delete_messages+ban_users+restrict_members"
 
 bot = Bot(token=BOT_TOKEN)
 dp = Dispatcher()
 
 USER_LANGS = {}
+PENDING_MODS = {}
 
 def get_user_lang(user_id: int) -> str:
     return USER_LANGS.get(user_id, "ru")
@@ -111,8 +117,6 @@ INDEX_HTML = """<!DOCTYPE html>
     border-color: rgba(95, 219, 176, 0.45);
     box-shadow: 0 8px 26px rgba(0, 0, 0, 0.45), 0 0 14px rgba(95, 219, 176, 0.12);
   }
-  .card:nth-child(2) { animation-delay: 0.05s; }
-  .card:nth-child(3) { animation-delay: 0.1s; }
   .card h2 { font-size: 16px; color: #74e3b9; margin-bottom: 10px; }
   .hint { font-size: 12px; color: #86b8a8; margin-bottom: 8px; line-height: 1.4; }
   input[type=url], input[type=email], input[type=password], input[type=text] {
@@ -153,6 +157,21 @@ INDEX_HTML = """<!DOCTYPE html>
     background: rgba(95, 219, 176, 0.15); color: #7ef0c7; font-size: 12px;
     margin-bottom: 8px; border: 1px solid rgba(95, 219, 176, 0.3);
   }
+  .site-footer {
+    margin-top: 26px; padding-top: 18px; border-top: 1px solid rgba(95, 219, 176, 0.15);
+    text-align: center; animation: fadeInUp 0.6s ease both;
+  }
+  .footer-links {
+    display: flex; flex-wrap: wrap; justify-content: center; gap: 8px 14px;
+    margin-bottom: 12px;
+  }
+  .footer-links a {
+    color: #b9e8d7; text-decoration: none; font-size: 12px; font-weight: 600;
+    transition: color 0.2s, text-shadow 0.2s;
+  }
+  .footer-links a:hover { color: #5fdbb0; text-shadow: 0 0 8px rgba(95, 219, 176, 0.4); }
+  .footer-copy { font-size: 11px; color: #6d9e8d; line-height: 1.5; }
+  .footer-brand { color: #5fdbb0; font-weight: 700; }
 </style>
 </head>
 <body>
@@ -217,6 +236,25 @@ INDEX_HTML = """<!DOCTYPE html>
         <button class="btn" onclick="doRegister()">Зарегистрироваться</button>
         <div class="result" id="regRes"></div>
       </div>
+    </div>
+  </div>
+
+  <div class="card" style="margin-top:18px">
+    <h2>🛡 Защита чатов и групп</h2>
+    <div class="hint">Добавьте ИЗУМР администратором в ваш чат — он будет проверять файлы и ссылки, банить нарушителей и присылать карточки модератору.</div>
+    <a class="btn" href="https://t.me/izumr_security_bot?startgroup=true&admin=delete_messages+ban_users+restrict_members" target="_blank">➕ Добавить ИЗУМР в чат модератором</a>
+  </div>
+
+  <div class="site-footer">
+    <div class="footer-links">
+      <a href="https://t.me/izumr_security_bot" target="_blank">Условия использования</a>
+      <a href="https://t.me/izumr_security_bot" target="_blank">Политика конфиденциальности</a>
+      <a href="https://t.me/izumr_security_bot" target="_blank">Правила модерации</a>
+      <a href="https://t.me/izumr_security_bot" target="_blank">Служба поддержки</a>
+    </div>
+    <div class="footer-copy">
+      © 2025–2026 <span class="footer-brand">ИЗУМР</span> · Центр безопасности Telegram<br>
+      Проект создан в образовательных и исследовательских целях
     </div>
   </div>
 
@@ -476,6 +514,45 @@ def full_menu_kb(lang: str):
         [InlineKeyboardButton(text=t(lang, "btn_settings"), callback_data="menu_settings")]
     ])
 
+async def is_chat_admin(chat_id: int, user_id: int) -> bool:
+    try:
+        member = await bot.get_chat_member(chat_id, user_id)
+        return member.status in ("creator", "administrator")
+    except Exception:
+        return False
+
+def mod_card_kb(mod_id: str):
+    return InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(text="✅ Разрешить доступ файлу/ссылке", callback_data=f"mod_allow:{mod_id}")],
+        [InlineKeyboardButton(text="🚨 Удалить и забанить", callback_data=f"mod_ban:{mod_id}")],
+        [InlineKeyboardButton(text="🗑 Просто удалить", callback_data=f"mod_del:{mod_id}")]
+    ])
+
+def mod_confirm_kb(action: str, mod_id: str):
+    return InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(text="✅ Да, подтверждаю", callback_data=f"mod_yes:{action}:{mod_id}")],
+        [InlineKeyboardButton(text="⬅️ Отмена", callback_data=f"mod_cancel:{mod_id}")]
+    ])
+
+async def send_mod_card(message: Message, title: str, detail: str, verdict: str):
+    mod_id = uuid4().hex[:10]
+    PENDING_MODS[mod_id] = {
+        "chat_id": message.chat.id,
+        "message_id": message.message_id,
+        "user_id": message.from_user.id if message.from_user else 0,
+        "user_name": message.from_user.full_name if message.from_user else "неизвестно",
+        "verdict": verdict,
+        "action_done": False
+    }
+    text = (
+        f"⚠️ <b>ИЗУМР: Обнаружена потенциальная угроза</b>\n\n"
+        f"{title}\n"
+        f"Отправитель: {message.from_user.full_name if message.from_user else 'неизвестно'} (ID: {message.from_user.id if message.from_user else 0})\n"
+        f"{detail}\n\n"
+        f"👮 Модератор, выберите действие:"
+    )
+    await message.reply(text, reply_markup=mod_card_kb(mod_id), parse_mode="HTML")
+
 @dp.message(CommandStart())
 async def cmd_start(message: Message):
     await message.answer(t("ru", "choose_lang"), reply_markup=lang_kb())
@@ -485,6 +562,15 @@ async def cmd_app(message: Message):
     await message.answer("💎 Нажми, чтобы открыть меню ИЗУМР:", reply_markup=InlineKeyboardMarkup(
         inline_keyboard=[[InlineKeyboardButton(text="Открыть ИЗУМР", web_app=WebAppInfo(url=WEBAPP_URL))]]
     ))
+
+@dp.message(Command("add"))
+async def cmd_add_group(message: Message):
+    await message.answer(
+        "🛡 Чтобы сделать ИЗУМР модератором, нажми кнопку ниже и выбери свой чат:",
+        reply_markup=InlineKeyboardMarkup(inline_keyboard=[
+            [InlineKeyboardButton(text="➕ Добавить ИЗУМР в чат", url=INVITE_ADMIN_URL)]
+        ])
+    )
 
 @dp.callback_query(F.data.startswith("lang_"))
 async def set_lang(cb: CallbackQuery):
@@ -527,56 +613,128 @@ async def menu_stub(cb: CallbackQuery):
     await cb.message.answer(t(lang, "stub"))
     await cb.answer()
 
-@dp.message(F.document)
-async def handle_document(message: Message):
-    lang = get_user_lang(message.from_user.id)
+@dp.callback_query(F.data.startswith("mod_"))
+async def mod_callback(cb: CallbackQuery):
+    parts = cb.data.split(":")
+    act = parts[0]
+    if act in ("mod_allow", "mod_ban", "mod_del"):
+        mod_id = parts[1]
+        if mod_id not in PENDING_MODS:
+            await cb.answer("Заявка уже неактуальна", show_alert=True)
+            return
+        if not await is_chat_admin(cb.message.chat.id, cb.from_user.id):
+            await cb.answer("Только администратор/модератор чата может решать!", show_alert=True)
+            return
+        ask = {
+            "mod_allow": "Вы уверены, что хотите РАЗРЕШИТЬ доступ этому файлу/ссылке?",
+            "mod_ban": "Вы уверены, что хотите УДАЛИТЬ сообщение и ЗАБАНИТЬ отправителя?",
+            "mod_del": "Вы уверены, что хотите просто УДАЛИТЬ сообщение?"
+        }[act]
+        await cb.message.edit_text(ask, reply_markup=mod_confirm_kb(act.replace("mod_", ""), mod_id))
+        await cb.answer()
+        return
+
+    if act == "mod_cancel":
+        mod_id = parts[1]
+        if mod_id in PENDING_MODS:
+            data = PENDING_MODS[mod_id]
+            await cb.message.edit_text(
+                f"↩️ Действие отменено.\n\nОтправитель: {data['user_name']}\nВердикт: {data['verdict']}",
+                reply_markup=mod_card_kb(mod_id)
+            )
+        await cb.answer()
+        return
+
+    if act == "mod_yes":
+        action = parts[1]
+        mod_id = parts[2]
+        if mod_id not in PENDING_MODS:
+            await cb.answer("Заявка уже обработана", show_alert=True)
+            return
+        if not await is_chat_admin(cb.message.chat.id, cb.from_user.id):
+            await cb.answer("Только администратор/модератор чата может решать!", show_alert=True)
+            return
+        data = PENDING_MODS[mod_id]
+        chat_id = data["chat_id"]
+        msg_id = data["message_id"]
+        target_uid = data["user_id"]
+
+        if action == "allow":
+            data["action_done"] = True
+            await cb.message.edit_text(
+                f"✅ Модератор {cb.from_user.full_name} разрешил доступ.\nФайл/ссылка оставлены в чате."
+            )
+            await cb.answer("Разрешено")
+            return
+
+        try:
+            await bot.delete_message(chat_id, msg_id)
+        except Exception:
+            pass
+
+        if action == "ban":
+            try:
+                await bot.ban_chat_member(chat_id, target_uid)
+            except Exception:
+                pass
+            data["action_done"] = True
+            await cb.message.edit_text(
+                f"🚨 Сообщение удалено, пользователь {data['user_name']} (ID {target_uid}) забанен модератором {cb.from_user.full_name}."
+            )
+            await cb.answer("Удалено и забанено")
+        else:
+            data["action_done"] = True
+            await cb.message.edit_text(
+                f"🗑 Сообщение удалено модератором {cb.from_user.full_name}."
+            )
+            await cb.answer("Удалено")
+
+@dp.message(F.document & F.chat.type.in_({"group", "supergroup"}))
+async def group_document(message: Message):
+    if not message.from_user or message.from_user.is_bot:
+        return
     doc = message.document
     fname = doc.file_name or "file"
     kind = check_extension(fname)
 
     if kind == "safe":
-        await message.answer(t(lang, "file_safe_ignore"))
         return
     if kind == "double":
-        await message.answer(t(lang, "file_double_block"))
+        await send_mod_card(message, f"📎 Двойное расширение: {fname}", "🚨 Попытка маскировки вируса!", "dangerous")
         return
     if kind == "unknown":
-        await message.answer(t(lang, "file_unknown"))
         return
     if doc.file_size and doc.file_size > 20 * 1024 * 1024:
-        await message.answer(t(lang, "file_too_big"))
+        await send_mod_card(message, f"📎 Файл: {fname}", "⚠️ Размер больше 20 МБ — проверка ограничена.", "suspicious")
         return
 
-    await message.answer(t(lang, "file_scanning"))
     file_obj = await bot.download(doc)
     data = file_obj.read()
-
     res = await scan_file(data, fname)
     if "error" in res:
-        await message.answer(f"⚠️ {res['error']}")
+        await send_mod_card(message, f"📎 Файл: {fname}", f"⚠️ Ошибка VT: {res['error']}", "suspicious")
         return
     if res.get("status") == "pending":
-        await message.answer(f"⏳ {res['msg']}")
         return
-
-    verdict = res["verdict"]
-    stats_text = (
-        f"🔴 Вредоносных: {res['malicious']}\n"
-        f"🟡 Подозрительных: {res['suspicious']}\n"
-        f"🟢 Безопасных: {res['harmless']}\n"
-        f"⚪ Не определено: {res['undetected']}"
-    )
-    if verdict == "dangerous":
-        await message.answer(t(lang, "file_dangerous") + "\n\n" + stats_text)
-    elif verdict == "suspicious":
-        await message.answer(t(lang, "file_suspicious") + "\n\n" + stats_text)
-    else:
-        await message.answer(t(lang, "file_clean") + "\n\n" + stats_text)
+    if res.get("verdict") in ("dangerous", "suspicious"):
+        stats = f"🔴 Вредоносных: {res['malicious']}, 🟡 Подозрительных: {res['suspicious']}"
+        await send_mod_card(message, f"📎 Файл: {fname}", stats, res["verdict"])
 
 @dp.message(F.text.startswith("http://") | F.text.startswith("https://"))
 async def handle_url(message: Message):
-    lang = get_user_lang(message.from_user.id)
     url = message.text.strip()
+    if message.chat.type in ("group", "supergroup"):
+        if not message.from_user or message.from_user.is_bot:
+            return
+        res = await scan_url(url)
+        if "error" in res or res.get("status") == "pending":
+            return
+        if res.get("verdict") in ("dangerous", "suspicious"):
+            stats = f"🔗 Ссылка: {url}\n🔴 Вредоносных: {res['malicious']}, 🟡 Подозрительных: {res['suspicious']}"
+            await send_mod_card(message, "🔗 Подозрительная ссылка", stats, res["verdict"])
+        return
+
+    lang = get_user_lang(message.from_user.id)
     await message.answer(t(lang, "url_scanning"))
     res = await scan_url(url)
     if "error" in res:
@@ -598,6 +756,50 @@ async def handle_url(message: Message):
         await message.answer(t(lang, "url_suspicious") + "\n\n" + stats_text)
     else:
         await message.answer(t(lang, "url_clean") + "\n\n" + stats_text)
+
+@dp.message(F.document & F.chat.type == "private")
+async def private_document(message: Message):
+    lang = get_user_lang(message.from_user.id)
+    doc = message.document
+    fname = doc.file_name or "file"
+    kind = check_extension(fname)
+
+    if kind == "safe":
+        await message.answer(t(lang, "file_safe_ignore"))
+        return
+    if kind == "double":
+        await message.answer(t(lang, "file_double_block"))
+        return
+    if kind == "unknown":
+        await message.answer(t(lang, "file_unknown"))
+        return
+    if doc.file_size and doc.file_size > 20 * 1024 * 1024:
+        await message.answer(t(lang, "file_too_big"))
+        return
+
+    await message.answer(t(lang, "file_scanning"))
+    file_obj = await bot.download(doc)
+    data = file_obj.read()
+    res = await scan_file(data, fname)
+    if "error" in res:
+        await message.answer(f"⚠️ {res['error']}")
+        return
+    if res.get("status") == "pending":
+        await message.answer(f"⏳ {res['msg']}")
+        return
+    verdict = res["verdict"]
+    stats_text = (
+        f"🔴 Вредоносных: {res['malicious']}\n"
+        f"🟡 Подозрительных: {res['suspicious']}\n"
+        f"🟢 Безопасных: {res['harmless']}\n"
+        f"⚪ Не определено: {res['undetected']}"
+    )
+    if verdict == "dangerous":
+        await message.answer(t(lang, "file_dangerous") + "\n\n" + stats_text)
+    elif verdict == "suspicious":
+        await message.answer(t(lang, "file_suspicious") + "\n\n" + stats_text)
+    else:
+        await message.answer(t(lang, "file_clean") + "\n\n" + stats_text)
 
 async def index(request):
     return web.Response(text=INDEX_HTML, content_type="text/html")
