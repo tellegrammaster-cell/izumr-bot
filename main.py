@@ -283,6 +283,7 @@ INDEX_HTML = """<!DOCTYPE html>
   let audioCtx = null;
   let musicTimer = null;
   let musicPlaying = false;
+  let activeMusicNodes = [];
 
   function ensureAudio() {
     if (!audioCtx) {
@@ -423,7 +424,7 @@ INDEX_HTML = """<!DOCTYPE html>
     if (data.error) return '⚠️ ' + data.error;
     if (data.status === 'pending') return '⏳ ' + (data.msg || 'Анализ ещё идёт');
     const v = data.verdict === 'dangerous' ? '🚨 ОПАСНО' : (data.verdict === 'suspicious' ? '🟡 ПОДОЗРИТЕЛЬНО' : '✅ БЕЗОПАСНО');
-    return v + '\\n🔴 Вредоносных: ' + data.malicious + '\\n🟡 Подозрительных: ' + data.suspicious + '\\n🟢 Безопасных: ' + data.harmless + '\\n⚪ Не определено: ' + data.undetected;
+    return v + '\n🔴 Вредоносных: ' + data.malicious + '\n🟡 Подозрительных: ' + data.suspicious + '\n🟢 Безопасных: ' + data.harmless + '\n⚪ Не определено: ' + data.undetected;
   }
 
   async function checkUrl() {
@@ -455,7 +456,7 @@ INDEX_HTML = """<!DOCTYPE html>
     } catch(e) { setResult('resFile', '⚠️ Ошибка сети: ' + e.message); }
   }
 
-  function playNote(ctx, freq, startTime, duration, gainVal) {
+  function playMusicNote(ctx, freq, startTime, duration, gainVal) {
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
     const filter = ctx.createBiquadFilter();
@@ -469,6 +470,10 @@ INDEX_HTML = """<!DOCTYPE html>
     osc.connect(filter);
     filter.connect(gain);
     gain.connect(ctx.destination);
+    activeMusicNodes.push(osc);
+    osc.onended = () => {
+      activeMusicNodes = activeMusicNodes.filter(n => n !== osc);
+    };
     osc.start(startTime);
     osc.stop(startTime + duration + 0.2);
   }
@@ -478,25 +483,30 @@ INDEX_HTML = """<!DOCTYPE html>
     const now = audioCtx.currentTime;
     const notes = [220.0, 261.63, 329.63, 392.0, 440.0, 523.25];
     const base = notes[Math.floor(Math.random() * notes.length)];
-    playNote(audioCtx, base, now, 6, 0.035);
-    playNote(audioCtx, base * 1.5, now + 2.5, 6, 0.022);
-    playNote(audioCtx, base * 0.75, now + 4.5, 7, 0.025);
+    playMusicNote(audioCtx, base, now, 6, 0.035);
+    playMusicNote(audioCtx, base * 1.5, now + 2.5, 6, 0.022);
+    playMusicNote(audioCtx, base * 0.75, now + 4.5, 7, 0.025);
+  }
+
+  function stopMusic() {
+    musicPlaying = false;
+    if (musicTimer) { clearInterval(musicTimer); musicTimer = null; }
+    activeMusicNodes.forEach(osc => {
+      try { osc.stop(); osc.disconnect(); } catch(e) {}
+    });
+    activeMusicNodes = [];
+    document.getElementById('musicBtn').textContent = '🔇 Музыка';
   }
 
   function toggleMusic() {
-    const btn = document.getElementById('musicBtn');
     if (!musicPlaying) {
       ensureAudio();
       musicPlaying = true;
-      btn.textContent = '🔊 Музыка';
+      document.getElementById('musicBtn').textContent = '🔊 Музыка';
       scheduleAmbient();
       musicTimer = setInterval(scheduleAmbient, 7000);
     } else {
-      musicPlaying = false;
-      if (musicTimer) clearInterval(musicTimer);
-      musicTimer = null;
-      btn.textContent = '🔇 Музыка';
-      if (audioCtx) audioCtx.suspend();
+      stopMusic();
     }
   }
 </script>
