@@ -12,7 +12,7 @@ from vt_service import check_extension, scan_file, scan_url
 
 load_dotenv()
 BOT_TOKEN = os.getenv("BOT_TOKEN")
-WEBAPP_URL = "https://izumr-bot.onrender.com/?v=7"
+WEBAPP_URL = "https://izumr-bot.onrender.com/?v=8"
 
 DRWEB_URL = "https://free.drweb.ru/download+cureit+free/"
 KVRT_URL = "https://www.kaspersky.ru/downloads/free-virus-removal-tool"
@@ -287,20 +287,20 @@ INDEX_HTML = r"""<!DOCTYPE html>
     const password = document.getElementById('regPassword').value;
     const out = document.getElementById('regRes');
     if (!username || !email || password.length < 4) {
-      out.textContent = '⚠️ Заполните имя, email и пароль (от 4 символов)';
+      out.innerHTML = '⚠️ Заполните имя, email и пароль (от 4 символов)';
       return;
     }
-    out.textContent = '⏳ Сохраняю...';
+    out.innerHTML = '⏳ Сохраняю...';
     try {
       const r = await fetch('/api/register', {
         method: 'POST', headers: {'Content-Type':'application/json'},
         body: JSON.stringify({tg_id: tgId, username, email, password})
       });
       const data = await r.json();
-      if (!data.ok) { out.textContent = '⚠️ ' + (data.error || 'Ошибка'); return; }
-      out.textContent = '✅ Аккаунт сохранён!';
+      if (!data.ok) { out.innerHTML = '⚠️ ' + (data.error || 'Ошибка'); return; }
+      out.innerHTML = '✅ Аккаунт сохранён!';
       loadAccount();
-    } catch(e) { out.textContent = '⚠️ Ошибка сети: ' + e.message; }
+    } catch(e) { out.innerHTML = '⚠️ Ошибка сети: ' + e.message; }
   }
 
   function escapeHtml(s) {
@@ -445,10 +445,8 @@ async def menu_url(cb: CallbackQuery):
     await cb.message.answer(t(lang, "send_url"))
     await cb.answer()
 
-@dp.message(F.document)
+@dp.message(F.document, F.chat.type == "private")
 async def handle_document(message: Message):
-    if message.chat.type != "private":
-        return
     lang = get_user_lang(message.from_user.id)
     doc = message.document
     fname = doc.file_name or "file"
@@ -478,10 +476,8 @@ async def handle_document(message: Message):
     else:
         await message.answer(t(lang, "file_clean") + "\n\n" + stats_text)
 
-@dp.message(F.text.startswith("http://") | F.text.startswith("https://"))
+@dp.message(F.text.startswith("http://") | F.text.startswith("https://"), F.chat.type == "private")
 async def handle_url(message: Message):
-    if message.chat.type != "private":
-        return
     lang = get_user_lang(message.from_user.id)
     url = message.text.strip()
     await message.answer(t(lang, "url_scanning"))
